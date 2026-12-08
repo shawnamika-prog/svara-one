@@ -339,7 +339,7 @@
           <nav class="sv-workflow-rail sv-guided-rail" data-guided-rail aria-label="Video creation stages">
             <button class="sv-workflow-step active" type="button" data-guided-stage="create" aria-current="step"><span class="sv-workflow-dot">1</span><span><strong>Create</strong><small>Your idea and storyboard</small></span></button>
             <button class="sv-workflow-step" type="button" data-guided-stage="produce" disabled><span class="sv-workflow-dot">2</span><span><strong>Produce</strong><small>SvaraFlow coordinates production</small></span></button>
-            <button class="sv-workflow-step" type="button" data-guided-stage="finish" disabled><span class="sv-workflow-dot">3</span><span><strong>Finish</strong><small>Review and export</small></span></button>
+            <button class="sv-workflow-step" type="button" data-guided-stage="finish" disabled><span class="sv-workflow-dot">3</span><span><strong>Finish</strong><small>Assembly and export · next</small></span></button>
           </nav>
           <p class="sv-guided-status" data-guided-status>Start a new video or open a saved project.</p>
           </div>
@@ -960,7 +960,7 @@
         if(panel){panel.classList.toggle('workflow-locked',!available);panel.classList.toggle('workflow-current',active);if(!available){const body=panel.querySelector('[data-accordion-body]');if(body)body.hidden=true;const head=panel.querySelector('[data-accordion-toggle]');if(head)head.setAttribute('aria-expanded','false');}}
         if(button){button.disabled=!available;button.classList.toggle('active',active);button.classList.toggle('done',done);button.removeAttribute('aria-current');if(active)button.setAttribute('aria-current','step');const dot=button.querySelector('.sv-workflow-dot');if(dot)dot.textContent=done?'✓':String(index+1);}
       });
-      if(status){if(!workflowProjectActive)status.textContent='Open a saved project or select New Video to begin.';else{const stage=workflowStages[workflowCurrent],done=workflowApproved.includes(workflowCurrent);status.innerHTML='<strong>'+ (workflowCurrent===6?'Produce':'Create') +' · '+esc(stage.label)+'</strong> · '+(done?'This part is saved. You can return to it at any time.':workflowCurrent===6?'Scene generation is the next production step. SvaraFlow will coordinate the available tools.':'SvaraFlow is helping shape your story, creative assets and storyboard.');}}
+      if(status){if(!workflowProjectActive)status.textContent='Open a saved project or select New Video to begin.';else{const stage=workflowStages[workflowCurrent],done=workflowApproved.includes(workflowCurrent);status.innerHTML='<strong>'+ (workflowCurrent===6?'Produce':'Create') +' · '+esc(stage.label)+'</strong> · '+(done?'This part is saved. You can return to it at any time.':workflowCurrent===6?'Your approved storyboard is ready for production. Scene generation and audio orchestration are being connected.':'SvaraFlow is helping shape your story, creative assets and storyboard.');}}
       const guidedStage=workflowCurrent===6?'produce':'create';
       const guidedButtons=Array.from(root.querySelectorAll('[data-guided-stage]'));
       guidedButtons.forEach(button=>{
@@ -972,7 +972,7 @@
         const dot=button.querySelector('.sv-workflow-dot');if(dot)dot.textContent=done?'✓':(key==='create'?'1':key==='produce'?'2':'3');
       });
       const guidedStatus=root.querySelector('[data-guided-status]');
-      if(guidedStatus)guidedStatus.textContent=!workflowProjectActive?'Start a new video or open a saved project.':workflowCurrent===6?'Your project is in production. Scene generation is the next step; assembly and export will follow.':workflowApproved.includes(5)?'Your storyboard is approved. Move to Produce when you are ready.':'SvaraFlow will help shape your idea, creative assets and storyboard in one guided Create stage.';
+      if(guidedStatus)guidedStatus.textContent=!workflowProjectActive?'Start a new video or open a saved project.':workflowCurrent===6?'Your approved storyboard is saved. Production tools are being connected; assembly and export come after scene generation.':workflowApproved.includes(5)?'Your storyboard is approved. Move to Produce when you are ready.':'SvaraFlow will help shape your idea, creative assets and storyboard in one guided Create stage.';
       if(workflowProjectActive){const state=root.querySelector('[data-accordion-state="'+workflowStages[workflowCurrent].id+'"]');if(state&&!workflowApproved.includes(workflowCurrent)&&workflowCurrent!==0&&state.textContent==='Not started')state.textContent='In progress';}
       saveWorkflow();
     };
