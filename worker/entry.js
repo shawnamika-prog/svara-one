@@ -1378,6 +1378,16 @@ export default {
         if (Array.isArray(existingData.environments)) {
           projectData.environments = existingData.environments;
         }
+        // Scene baseline image references are managed by the dedicated R2 upload route.
+        // Preserve those server-owned references during ordinary client autosaves.
+        if (Array.isArray(existingData.scenes) && Array.isArray(projectData.scenes)) {
+          const savedScenes = new Map(existingData.scenes.filter(scene => scene && scene.id).map(scene => [String(scene.id), scene]));
+          projectData.scenes = projectData.scenes.map(scene => {
+            if (!scene || !scene.id) return scene;
+            const savedScene = savedScenes.get(String(scene.id));
+            return savedScene?.imageAsset ? { ...scene, imageAsset: savedScene.imageAsset } : scene;
+          });
+        }
         const projectDataJson = JSON.stringify(projectData);
         if (projectDataJson.length > 180000) return json({ error: "This project is too large to save. Reduce the amount of text or remove unsupported file data." }, 413);
         const result = await env.DB.prepare(`
