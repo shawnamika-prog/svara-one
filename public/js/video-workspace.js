@@ -574,19 +574,32 @@
     };
     const selectScene=id=>{if(!scenes.some(s=>s.id===id))return;selectedId=id;renderScenes();renderSettings();renderPreview();};
     const chooseImage=()=>{
-      const s=selected();const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp';input.onchange=()=>{const file=input.files&&input.files[0];if(!file)return;if(s.image&&s.image.startsWith('blob:'))URL.revokeObjectURL(s.image);s.image=URL.createObjectURL(file);s.imageFile=file;s.status='Ready to generate';renderScenes();renderSettings();renderPreview();setStatus('Baseline image attached to '+s.title+'. Review the prompt before generating.','success');};input.click();
+      const s=selected();if(!s)return;const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp';input.onchange=()=>{const file=input.files&&input.files[0];if(!file)return;
+        if(s.image&&s.image.startsWith('blob:'))URL.revokeObjectURL(s.image);
+        const localUrl=URL.createObjectURL(file);s.image=localUrl;s.imageFile=file;s.status='Saving baseline';renderScenes();renderSettings();renderPreview();
+        (async()=>{if(!projectId){const saved=await persistVideoProject();if(!saved)throw new Error('Save the project before attaching a scene image.');}
+          const form=new FormData();form.append('file',file,file.name);
+          const response=await fetch('/api/video/projects/'+encodeURIComponent(projectId)+'/scenes/'+encodeURIComponent(s.id)+'/image',{method:'POST',credentials:'same-origin',body:form});
+          const result=await response.json().catch(()=>({}));if(!response.ok||!result.ok)throw new Error(result.error||'Scene image upload failed.');
+          if(s.image&&s.image.startsWith('blob:'))URL.revokeObjectURL(s.image);s.image=result.asset.url;s.imageFile=null;s.status='Ready to generate';scheduleProjectSave();renderScenes();renderSettings();renderPreview();setStatus('Baseline image saved to your project.','success');
+        })().catch(error=>{s.status='Image upload failed';renderScenes();setStatus(String(error?.message||error),'error');});
+      };input.click();
     };
     const showPlaceholder=kind=>{const labels={voice:'Voice selection will connect to Voice Library.',music:'Music selection will connect to Sound Library.',sound:'Sound-effect selection will connect to Sound Library.',motion:'Edit the scene motion prompt in the Prompt tab.'};setStatus(labels[kind]||'This control is reserved for the next implementation phase.');if(kind==='motion'){tab='prompt';renderTabs();renderSettings();}};
     const renderTabs=()=>root.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
     const generate=async s=>{
       const resumeTask=Boolean(s.runwayTaskId);
-      if(!resumeTask&&!s.imageFile){selectScene(s.id);tab='assets';renderTabs();renderSettings();setStatus('Add a reference image to this scene before generating.','error');return;}
+      if(!resumeTask&&!s.imageFile&&!s.image){selectScene(s.id);tab='assets';renderTabs();renderSettings();setStatus('Add a reference image to this scene before generating.','error');return;}
       if(!resumeTask&&!s.prompt.trim()){selectScene(s.id);tab='prompt';renderTabs();renderSettings();setStatus('Add a motion prompt before generating.','error');return;}
       s.status=resumeTask?'Processing':'Submitting';renderScenes();renderPreview();setStatus(resumeTask?'Checking the existing Runway task…':'Uploading the scene image and submitting to Runway…');
       const button=root.querySelector('[data-scene-action="generate"][data-id="'+s.id+'"]');if(button){button.disabled=true;button.textContent=resumeTask?'Checking…':'Submitting…';}
       try{
         if(!s.runwayTaskId){
-          const body=new FormData();body.append('image',s.imageFile,s.imageFile.name);body.append('promptText',s.prompt);body.append('ratio',s.ratio);body.append('duration',String(s.duration));
+          const body=new FormData();
+          let sourceFile=s.imageFile;
+          if(!sourceFile&&s.image){const imageResponse=await fetch(s.image,{credentials:'same-origin',cache:'no-store'});if(!imageResponse.ok)throw new Error('The saved scene image could not be loaded. Re-upload the baseline image.');const imageBlob=await imageResponse.blob();sourceFile=new File([imageBlob],s.imageAsset?.name||'scene-baseline.png',{type:imageBlob.type||'image/png'});}
+          if(!sourceFile)throw new Error('Add a baseline image before generating this scene.');
+          body.append('image',sourceFile,sourceFile.name||'scene-baseline.png');body.append('promptText',s.prompt);body.append('ratio',s.ratio);body.append('duration',String(s.duration));
           const response=await fetch('/api/video/runway',{method:'POST',credentials:'same-origin',body});const data=await response.json().catch(()=>({}));
           if(!response.ok)throw new Error(data.error||('Runway request failed ('+response.status+')'));
           const taskId=String(data.id||data.taskId||'');if(!taskId)throw new Error('Runway returned no task ID.');
