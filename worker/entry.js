@@ -1217,7 +1217,12 @@ export default {
           const existing = await env.DB.prepare("SELECT id FROM video_projects WHERE id = ? AND user_id = ? LIMIT 1").bind(id, userId).first();
           if (!existing) return json({ error: "Project not found or you do not have permission to delete it." }, 404);
           if (env.GENERATED_AUDIO) {
-            for (const prefix of ["video-project-assets/" + userId + "/" + id + "/references/", "users/" + userId + "/video-projects/" + id + "/brand-assets/"]) {
+            for (const prefix of [
+              "video-project-assets/" + userId + "/" + id + "/references/",
+              "users/" + userId + "/video-projects/" + id + "/brand-assets/",
+              "users/" + userId + "/video-projects/" + id + "/characters/",
+              "users/" + userId + "/video-projects/" + id + "/environments/"
+            ]) {
               let cursor;
               do {
                 const page = await env.GENERATED_AUDIO.list({ prefix, cursor, limit: 1000 });
