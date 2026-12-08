@@ -997,7 +997,7 @@ export default {
       if(file.size<1||file.size>20*1024*1024)return json({error:"Scene images must be 20 MB or smaller."},400);
       const bytes=await file.arrayBuffer();
       const extension=file.type==="image/jpeg"?"jpg":file.type==="image/webp"?"webp":"png";
-      const key="users/"+userId+"/video-projects/"+projectId+"/scenes/"+sceneId+"/baseline."+extension;
+      const key="users/"+userId+"/video-projects/"+projectId+"/scenes/"+sceneId+"/"+crypto.randomUUID()+"."+extension;
       await env.GENERATED_AUDIO.put(key,bytes,{httpMetadata:{contentType:file.type,cacheControl:"private, no-store"},customMetadata:{userId,projectId,sceneId,assetKind:"scene-baseline"}});
       const previousKey=String(scene.imageAsset?.key||"");
       scene.imageAsset={key,type:file.type,name:String(file.name||"scene-baseline."+extension).slice(0,180),size:file.size,updatedAt:new Date().toISOString()};
@@ -1259,7 +1259,8 @@ export default {
               "video-project-assets/" + userId + "/" + id + "/references/",
               "users/" + userId + "/video-projects/" + id + "/brand-assets/",
               "users/" + userId + "/video-projects/" + id + "/characters/",
-              "users/" + userId + "/video-projects/" + id + "/environments/"
+              "users/" + userId + "/video-projects/" + id + "/environments/",
+              "users/" + userId + "/video-projects/" + id + "/scenes/"
             ]) {
               let cursor;
               do {
