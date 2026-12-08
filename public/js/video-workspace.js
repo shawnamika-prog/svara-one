@@ -960,19 +960,19 @@
         if(panel){panel.classList.toggle('workflow-locked',!available);panel.classList.toggle('workflow-current',active);if(!available){const body=panel.querySelector('[data-accordion-body]');if(body)body.hidden=true;const head=panel.querySelector('[data-accordion-toggle]');if(head)head.setAttribute('aria-expanded','false');}}
         if(button){button.disabled=!available;button.classList.toggle('active',active);button.classList.toggle('done',done);button.removeAttribute('aria-current');if(active)button.setAttribute('aria-current','step');const dot=button.querySelector('.sv-workflow-dot');if(dot)dot.textContent=done?'✓':String(index+1);}
       });
-      if(status){if(!workflowProjectActive)status.textContent='Open a saved project or select New Video to begin.';else{const stage=workflowStages[workflowCurrent],done=workflowApproved.includes(workflowCurrent);status.innerHTML='<strong>'+((workflowCurrent===0)?'Create':(workflowCurrent===6)?'Finish':'Produce')+' · '+esc(stage.label)+'</strong> · '+(done?'This part is saved. You can return to it at any time.':workflowCurrent===0?'Tell SvaraFlow what you want to create.':workflowCurrent===6?'Review the available production outputs.':'SvaraFlow is coordinating the production steps. You can review or change creative details when needed.');}}
-      const guidedStage=workflowCurrent===0?'create':workflowCurrent===6?'finish':'produce';
+      if(status){if(!workflowProjectActive)status.textContent='Open a saved project or select New Video to begin.';else{const stage=workflowStages[workflowCurrent],done=workflowApproved.includes(workflowCurrent);status.innerHTML='<strong>'+ (workflowCurrent===6?'Produce':'Create') +' · '+esc(stage.label)+'</strong> · '+(done?'This part is saved. You can return to it at any time.':workflowCurrent===6?'Scene generation is the next production step. SvaraFlow will coordinate the available tools.':'SvaraFlow is helping shape your story, creative assets and storyboard.');}}
+      const guidedStage=workflowCurrent===6?'produce':'create';
       const guidedButtons=Array.from(root.querySelectorAll('[data-guided-stage]'));
       guidedButtons.forEach(button=>{
         const key=button.dataset.guidedStage,active=key===guidedStage;
-        const available=workflowProjectActive&&(key==='create'||(key==='produce'&&workflowApproved.includes(0))||(key==='finish'&&workflowApproved.includes(5)));
-        const done=(key==='create'&&workflowApproved.includes(0))||(key==='produce'&&workflowApproved.includes(5));
+        const available=workflowProjectActive&&(key==='create'||(key==='produce'&&workflowApproved.includes(5)));
+        const done=(key==='create'&&workflowApproved.includes(5))||(key==='produce'&&scenes.length>0&&scenes.every(scene=>typeof scene.video==='string'&&scene.video));
         button.disabled=!available;button.classList.toggle('active',active);button.classList.toggle('done',done);
         button.removeAttribute('aria-current');if(active)button.setAttribute('aria-current','step');
         const dot=button.querySelector('.sv-workflow-dot');if(dot)dot.textContent=done?'✓':(key==='create'?'1':key==='produce'?'2':'3');
       });
       const guidedStatus=root.querySelector('[data-guided-status]');
-      if(guidedStatus)guidedStatus.textContent=!workflowProjectActive?'Start a new video or open a saved project.':workflowCurrent===0?'Start with your idea. SvaraFlow will help shape the story and storyboard.':workflowCurrent===6?'Your project is at the finishing stage. Review the available outputs.':'SvaraFlow coordinates the production steps. Advanced controls remain available when you want them.';
+      if(guidedStatus)guidedStatus.textContent=!workflowProjectActive?'Start a new video or open a saved project.':workflowCurrent===6?'Your project is in production. Scene generation is the next step; assembly and export will follow.':workflowApproved.includes(5)?'Your storyboard is approved. Move to Produce when you are ready.':'SvaraFlow will help shape your idea, creative assets and storyboard in one guided Create stage.';
       if(workflowProjectActive){const state=root.querySelector('[data-accordion-state="'+workflowStages[workflowCurrent].id+'"]');if(state&&!workflowApproved.includes(workflowCurrent)&&workflowCurrent!==0&&state.textContent==='Not started')state.textContent='In progress';}
       saveWorkflow();
     };
@@ -1441,9 +1441,9 @@
       const guidedStep=event.target.closest('[data-guided-stage]');
       if(guidedStep&&!guidedStep.disabled){
         const key=guidedStep.dataset.guidedStage;
-        if(key==='create')goWorkflowStage(0);
-        else if(key==='produce')goWorkflowStage(workflowCurrent>=1&&workflowCurrent<=5?workflowCurrent:1);
-        else if(key==='finish')goWorkflowStage(6);
+        if(key==='create')goWorkflowStage(workflowCurrent===6?5:Math.min(workflowCurrent,5));
+        else if(key==='produce'&&workflowApproved.includes(5))goWorkflowStage(6);
+        else if(key==='finish')return;
         return;
       }
       const workflowStep=event.target.closest('[data-workflow-step]');if(workflowStep){const index=Number(workflowStep.dataset.workflowStep);if(!workflowStep.disabled)goWorkflowStage(index);return;}
