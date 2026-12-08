@@ -553,7 +553,7 @@
       scenesNode.innerHTML=scenes.map((s,index)=>`<article class="sv-scene ${s.id===selectedId?'selected':''}" data-scene="${esc(s.id)}" tabindex="0" aria-label="Select ${esc(s.title)}">
         <div class="sv-thumb">${s.image?'<img src="'+esc(s.image)+'" alt="Scene reference">':s.video?'<video src="'+esc(s.video)+'" muted playsinline></video>':s.environmentUrl?'<img src="'+esc(s.environmentUrl)+'" alt="Assigned environment reference">':'<span>✧</span>'}</div>
         <div class="sv-scene-info"><h3>${esc(s.title)}</h3><p>${esc(s.description)}</p><div class="sv-meta"><span class="sv-chip">${s.duration}s</span><span class="sv-chip">${s.ratio==='1280:720'?'16:9':s.ratio==='720:1280'?'9:16':s.ratio==='960:960'?'1:1':s.ratio}</span><span class="sv-chip">Runway Gen-4 Turbo</span><span class="sv-chip ${s.status==='Completed'||s.status==='Approved'?'ready':'status'}">${esc(s.status)}</span>${s.environmentId?'<span class="sv-chip ready">Environment assigned</span>':''}</div><div class="sv-mini-assets"><button data-scene-action="image" data-id="${esc(s.id)}">▧ Image</button><button data-scene-action="motion" data-id="${esc(s.id)}">⌁ Motion</button><button data-scene-action="voice" data-id="${esc(s.id)}">♩ Voice</button><button data-scene-action="music" data-id="${esc(s.id)}">♫ Music</button><button data-scene-action="sound" data-id="${esc(s.id)}">◖ Sound</button></div></div>
-        <div class="sv-scene-actions"><button class="sv-btn primary" data-scene-action="generate" data-id="${esc(s.id)}">✦ Generate</button><button class="sv-btn" data-scene-action="preview" data-id="${esc(s.id)}">▷ Preview</button><button class="sv-btn" data-scene-action="edit" data-id="${esc(s.id)}">✎ Edit</button><button class="sv-btn" data-scene-action="duplicate" data-id="${esc(s.id)}">▢ Duplicate</button><button class="sv-btn" data-scene-action="delete" data-id="${esc(s.id)}">⌫ Delete</button></div>
+        <div class="sv-scene-actions"><button class="sv-btn primary" data-scene-action="generate" data-id="${esc(s.id)}">${s.runwayTaskId?'↻ Check status':'✦ Generate'}</button><button class="sv-btn" data-scene-action="preview" data-id="${esc(s.id)}">▷ Preview</button><button class="sv-btn" data-scene-action="edit" data-id="${esc(s.id)}">✎ Edit</button><button class="sv-btn" data-scene-action="duplicate" data-id="${esc(s.id)}">▢ Duplicate</button><button class="sv-btn" data-scene-action="delete" data-id="${esc(s.id)}">⌫ Delete</button></div>
       </article>`).join('');
     };
     const renderPreview=()=>{
@@ -579,22 +579,50 @@
     const showPlaceholder=kind=>{const labels={voice:'Voice selection will connect to Voice Library.',music:'Music selection will connect to Sound Library.',sound:'Sound-effect selection will connect to Sound Library.',motion:'Edit the scene motion prompt in the Prompt tab.'};setStatus(labels[kind]||'This control is reserved for the next implementation phase.');if(kind==='motion'){tab='prompt';renderTabs();renderSettings();}};
     const renderTabs=()=>root.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
     const generate=async s=>{
-      if(!s.imageFile){selectScene(s.id);tab='assets';renderTabs();renderSettings();setStatus('Add a reference image to this scene before generating.','error');return;}
-      if(!s.prompt.trim()){selectScene(s.id);tab='prompt';renderTabs();renderSettings();setStatus('Add a motion prompt before generating.','error');return;}
-      s.status='Generating';renderScenes();renderPreview();setStatus('Uploading the scene image and submitting to Runway…');
-      const button=root.querySelector('[data-scene-action="generate"][data-id="'+s.id+'"]');if(button){button.disabled=true;button.textContent='Submitting…';}
+      const resumeTask=Boolean(s.runwayTaskId);
+      if(!resumeTask&&!s.imageFile){selectScene(s.id);tab='assets';renderTabs();renderSettings();setStatus('Add a reference image to this scene before generating.','error');return;}
+      if(!resumeTask&&!s.prompt.trim()){selectScene(s.id);tab='prompt';renderTabs();renderSettings();setStatus('Add a motion prompt before generating.','error');return;}
+      s.status=resumeTask?'Processing':'Submitting';renderScenes();renderPreview();setStatus(resumeTask?'Checking the existing Runway task…':'Uploading the scene image and submitting to Runway…');
+      const button=root.querySelector('[data-scene-action="generate"][data-id="'+s.id+'"]');if(button){button.disabled=true;button.textContent=resumeTask?'Checking…':'Submitting…';}
       try{
-        const body=new FormData();body.append('image',s.imageFile,s.imageFile.name);body.append('promptText',s.prompt);body.append('ratio',s.ratio);body.append('duration',String(s.duration));
-        const response=await fetch('/api/video/runway',{method:'POST',credentials:'same-origin',body});const data=await response.json().catch(()=>({}));
-        if(!response.ok)throw new Error(data.error||('Runway request failed ('+response.status+')'));
-        const taskId=String(data.id||data.taskId||'');if(!taskId)throw new Error('Runway returned no task ID.');
-        setStatus('Runway accepted '+s.title+'. Checking generation status…');
+        if(!s.runwayTaskId){
+          const body=new FormData();body.append('image',s.imageFile,s.imageFile.name);body.append('promptText',s.prompt);body.append('ratio',s.ratio);body.append('duration',String(s.duration));
+          const response=await fetch('/api/video/runway',{method:'POST',credentials:'same-origin',body});const data=await response.json().catch(()=>({}));
+          if(!response.ok)throw new Error(data.error||('Runway request failed ('+response.status+')'));
+          const taskId=String(data.id||data.taskId||'');if(!taskId)throw new Error('Runway returned no task ID.');
+          s.runwayTaskId=taskId;s.status='Processing';scheduleProjectSave();
+        }
+        const taskId=String(s.runwayTaskId);
+        setStatus('Runway accepted '+s.title+'. The task remains saved while it processes.');
         let finished=false;
-        for(let n=0;n<60;n++){await new Promise(resolve=>setTimeout(resolve,4000));const poll=await fetch('/api/video/runway/tasks/'+encodeURIComponent(taskId),{credentials:'same-origin',cache:'no-store'});const state=await poll.json().catch(()=>({}));if(!poll.ok)throw new Error(state.error||('Status check failed ('+poll.status+')'));const status=String(state.status||'').toUpperCase();if(status==='SUCCEEDED'){const output=Array.isArray(state.output)?state.output[0]:state.output;if(!output)throw new Error('Runway returned no video URL.');s.video=output;s.status='Completed';finished=true;break;}if(status==='FAILED'||status==='CANCELED')throw new Error(state.failure||state.failureCode||'Runway could not generate this scene.');}
-        if(!finished)throw new Error('Generation is still processing. Task ID: '+taskId);
-        renderScenes();renderPreview();setStatus(s.title+' generated successfully. Preview the result and mark it approved when ready.','success');
-      }catch(error){s.status='Failed';renderScenes();setStatus(String(error?.message||error),'error');}
-      finally{const b=root.querySelector('[data-scene-action="generate"][data-id="'+s.id+'"]');if(b){b.disabled=false;b.textContent='✦ Generate';}}
+        for(let n=0;n<60;n++){
+          await new Promise(resolve=>setTimeout(resolve,4000));
+          const poll=await fetch('/api/video/runway/tasks/'+encodeURIComponent(taskId),{credentials:'same-origin',cache:'no-store'});
+          const state=await poll.json().catch(()=>({}));
+          if(!poll.ok)throw new Error(state.error||('Status check failed ('+poll.status+')'));
+          const providerStatus=String(state.status||'').toUpperCase();
+          if(providerStatus==='SUCCEEDED'){
+            const output=Array.isArray(state.output)?state.output[0]:state.output;
+            if(!output)throw new Error('Runway returned no video URL.');
+            s.video=output;s.status='Completed';delete s.runwayTaskId;finished=true;scheduleProjectSave();break;
+          }
+          if(providerStatus==='FAILED'||providerStatus==='CANCELED'){
+            s.status='Failed';delete s.runwayTaskId;
+            throw new Error(state.failure||state.failureCode||'Runway could not generate this scene.');
+          }
+        }
+        if(finished){
+          renderScenes();renderPreview();setStatus(s.title+' generated successfully. Preview the result and mark it approved when ready.','success');
+        }else{
+          s.status='Processing';scheduleProjectSave();renderScenes();renderPreview();
+          setStatus(s.title+' is still processing. You can leave this project and select “Check status” when you return.','success');
+        }
+      }catch(error){
+        if(s.runwayTaskId){s.status='Processing';scheduleProjectSave();}
+        else s.status='Failed';
+        renderScenes();renderPreview();setStatus(String(error?.message||error),'error');
+      }
+      finally{const b=root.querySelector('[data-scene-action="generate"][data-id="'+s.id+'"]');if(b){b.disabled=false;b.textContent=s.runwayTaskId?'↻ Check status':'✦ Generate';}}
     };
     const addScene=()=>{const n=scenes.length+1,world=savedEnvironments.slice().reverse().find(item=>item&&item.scene==='all');const s={id:'scene-'+Date.now(),title:'Scene '+n+' — New Scene',description:'Describe what happens in this scene.',duration:5,ratio:'1280:720',status:'Baseline needed',image:'',video:'',prompt:'Describe the action, camera movement, lighting and desired visual continuity.',...(world?{environmentId:world.id,environmentUrl:environmentUrl(world)}:{})};scenes.push(s);selectScene(s.id);setStatus(world?'New scene added with the recurring world environment assigned.':'New scene added. Edit the description, attach a baseline image and refine the prompt.');};
     const openProjectMenu=()=>{const wrap=document.createElement('div');wrap.className='sv-modal-backdrop';wrap.innerHTML='<section class="sv-modal" role="dialog" aria-modal="true"><h3>Project actions</h3><div class="sv-asset-placeholder">Project rename, duplicate, templates and history are planned. This milestone keeps the project local to this workspace.</div><div class="sv-modal-foot"><button class="sv-btn" data-close>Close</button></div></section>';wrap.addEventListener('click',e=>{if(e.target===wrap||e.target.closest('[data-close]'))wrap.remove();});root.appendChild(wrap);};
