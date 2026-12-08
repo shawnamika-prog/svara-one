@@ -579,7 +579,7 @@
       const s=selected();if(!s)return;const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp';input.onchange=()=>{const file=input.files&&input.files[0];if(!file)return;
         if(s.image&&s.image.startsWith('blob:'))URL.revokeObjectURL(s.image);
         const localUrl=URL.createObjectURL(file);s.image=localUrl;s.imageFile=file;s.status='Saving baseline';renderScenes();renderSettings();renderPreview();
-        (async()=>{if(!projectId){const saved=await persistVideoProject();if(!saved)throw new Error('Save the project before attaching a scene image.');}
+        (async()=>{const saved=await persistVideoProject();if(!saved)throw new Error('Save the project before attaching a scene image.');
           const form=new FormData();form.append('file',file,file.name);
           const response=await fetch('/api/video/projects/'+encodeURIComponent(projectId)+'/scenes/'+encodeURIComponent(s.id)+'/image',{method:'POST',credentials:'same-origin',body:form});
           const result=await response.json().catch(()=>({}));if(!response.ok||!result.ok)throw new Error(result.error||'Scene image upload failed.');
