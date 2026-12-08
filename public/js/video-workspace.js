@@ -615,11 +615,13 @@
         if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error||'Voice generation failed.');}
         const audio=await response.blob();if(!audio.size)throw new Error('The voice provider returned an empty audio file.');
         const generationId=response.headers.get('X-SvaraONE-Generation-ID');if(!generationId)throw new Error('Voice generation completed but no library record was returned.');
+        const creditsRemaining=Number(response.headers.get('X-SvaraONE-Credits-Remaining'));
         const historyResponse=await fetch('/api/voice/generations?limit=100',{credentials:'same-origin',cache:'no-store'});
         const history=historyResponse.ok?await historyResponse.json().catch(()=>({})): {};
         const generation=(history.generations||[]).find(item=>item.id===generationId&&item.assetUrl);
         if(!generation)throw new Error('Voiceover was generated, but its saved library audio could not be located yet. Refresh the project and try again.');
         scene.voiceGenerationId=generationId;scene.voiceAssetUrl=generation.assetUrl;scene.voiceFormat=generation.format||'MP3';
+        window.dispatchEvent(new CustomEvent('svara:generation-ready',{detail:{generationId,voiceId:voice.id,providerVoiceId:voice.providerVoiceId,voiceName:voice.name,format:'mp3',script,...(Number.isFinite(creditsRemaining)?{creditsRemaining}:{})}}));
         scheduleProjectSave();renderScenes();renderSettings();setStatus('Voiceover generated and saved to your Voice Library.','success');
       }catch(error){setStatus(String(error?.message||error),'error');}
       finally{const current=settingsNode.querySelector('[data-generate-voiceover]');if(current){current.disabled=false;current.textContent='✦ Generate voiceover';}}
