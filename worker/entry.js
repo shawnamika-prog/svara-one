@@ -970,6 +970,44 @@ export default {
       }
     }
 
+    const videoSceneImageMatch = url.pathname.match(/^\/api\/video\/projects\/([a-zA-Z0-9_-]+)\/scenes\/([a-zA-Z0-9_-]+)\/image$/);
+    if(videoSceneImageMatch&&(request.method==="POST"||request.method==="GET")){
+      const userId=await authenticatedUserId(request,env);if(!userId)return json({error:"Authentication required."},401);
+      if(!env.DB||!env.GENERATED_AUDIO)return json({error:"Scene image storage is not configured."},503);
+      const projectId=videoSceneImageMatch[1],sceneId=videoSceneImageMatch[2];
+      const project=await env.DB.prepare("SELECT project_data_json FROM video_projects WHERE id=? AND user_id=? LIMIT 1").bind(projectId,userId).first();
+      if(!project)return json({error:"Project not found."},404);
+      let data={};try{data=JSON.parse(project.project_data_json||"{}")}catch{}
+      const scenes=Array.isArray(data.scenes)?data.scenes:[];
+      const scene=scenes.find(item=>item&&item.id===sceneId);
+      if(!scene)return json({error:"Scene not found in this project."},404);
+      if(request.method==="GET"){
+        const key=String(scene.imageAsset?.key||"");
+        const expectedPrefix="users/"+userId+"/video-projects/"+projectId+"/scenes/"+sceneId+"/";
+        if(!key.startsWith(expectedPrefix))return json({error:"The scene image has not been saved."},404);
+        const object=await env.GENERATED_AUDIO.get(key);if(!object)return json({error:"The saved scene image could not be found."},404);
+        const headers=new Headers();object.writeHttpMetadata(headers);headers.set("content-type",scene.imageAsset.type||"image/png");headers.set("cache-control","private, no-store");
+        return new Response(object.body,{headers});
+      }
+      let form;try{form=await request.formData()}catch{return json({error:"Upload the scene image as multipart form data."},400);}
+      const file=form.get("file");
+      if(!file||typeof file.arrayBuffer!=="function")return json({error:"Choose an image file."},400);
+      const allowedTypes=new Set(["image/png","image/jpeg","image/webp"]);
+      if(!allowedTypes.has(file.type))return json({error:"Use a PNG, JPEG or WebP image."},400);
+      if(file.size<1||file.size>20*1024*1024)return json({error:"Scene images must be 20 MB or smaller."},400);
+      const bytes=await file.arrayBuffer();
+      const extension=file.type==="image/jpeg"?"jpg":file.type==="image/webp"?"webp":"png";
+      const key="users/"+userId+"/video-projects/"+projectId+"/scenes/"+sceneId+"/baseline."+extension;
+      await env.GENERATED_AUDIO.put(key,bytes,{httpMetadata:{contentType:file.type,cacheControl:"private, no-store"},customMetadata:{userId,projectId,sceneId,assetKind:"scene-baseline"}});
+      const previousKey=String(scene.imageAsset?.key||"");
+      scene.imageAsset={key,type:file.type,name:String(file.name||"scene-baseline."+extension).slice(0,180),size:file.size,updatedAt:new Date().toISOString()};
+      scene.image="/api/video/projects/"+encodeURIComponent(projectId)+"/scenes/"+encodeURIComponent(sceneId)+"/image";
+      const saved=await env.DB.prepare("UPDATE video_projects SET project_data_json=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND user_id=?").bind(JSON.stringify(data),projectId,userId).run();
+      if(!saved.meta?.changes){await env.GENERATED_AUDIO.delete(key).catch(()=>{});return json({error:"The scene image could not be attached to the project."},500);}
+      if(previousKey&&previousKey!==key)await env.GENERATED_AUDIO.delete(previousKey).catch(()=>{});
+      return json({ok:true,asset:{name:scene.imageAsset.name,type:file.type,size:file.size,url:scene.image}});
+    }
+
     const videoEnvironmentMatch = url.pathname.match(/^\/api\/video\/projects\/([a-zA-Z0-9_-]+)\/environments\/([a-zA-Z0-9_-]+)$/);
     if(videoEnvironmentMatch&&request.method==="GET"){
       const userId=await authenticatedUserId(request,env);if(!userId)return json({error:"Authentication required."},401);
