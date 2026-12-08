@@ -684,6 +684,18 @@
       if(!project?.data)return;
       projectLoading=true;
       try{
+        if(projectSaveTimer){clearTimeout(projectSaveTimer);projectSaveTimer=null;}
+        projectSaveBusy=false;projectSaveQueued=false;
+        discoveryHistory.length=0;characterCandidates=[];selectedCharacterCandidate=-1;characterRoundBusy=false;characterDirectionApproved=false;
+        approvedCharacter=null;previewedCharacter=null;savedCharacters=[];savedEnvironments=[];
+        visualBeatAnalysis=null;visualBeatAnalysisBusy=false;visualBeatApprovalBusy=false;selectedBeatByScene.clear();
+        refinementBusy=false;brandFiles.logo=null;brandFiles.reference=null;
+        projectReviewed.story=false;projectReviewed.characters=false;projectReviewed.branding=false;projectReviewed.environment=false;projectReviewed.style=false;
+        selectedId=null;tab='settings';mode='director';
+        const oldApproved=root.querySelector('[data-character-approved]');if(oldApproved)oldApproved.innerHTML='';
+        const oldCandidates=root.querySelector('[data-character-candidates]');if(oldCandidates)oldCandidates.innerHTML='';
+        const casting=root.querySelector('[data-character-casting]');if(casting)casting.hidden=true;
+        const environmentGenerate=root.querySelector('[data-environment-generate]');if(environmentGenerate)environmentGenerate.disabled=true;
         projectId=project.id||projectId;
         workflowProjectActive=true;
         const data=project.data;
@@ -747,8 +759,14 @@
         tab=data.tab||'settings';mode=data.mode||'director';
         Object.assign(projectReviewed,data.projectReviewed||{});
         savedCharacters=Array.isArray(data.characters)?data.characters:[];
-        const restoredCharacter=savedCharacters.length?savedCharacters[savedCharacters.length-1]:null;
-        if(restoredCharacter){renderApprovedCharacter(restoredCharacter);const gen=root.querySelector('[data-environment-generate]');if(gen)gen.disabled=false;}else{approvedCharacter=null;}
+        const restoredCharacter=savedCharacters.filter(item=>item&&item.approvedAt).sort((a,b)=>Date.parse(b.approvedAt||0)-Date.parse(a.approvedAt||0))[0]||null;
+        if(restoredCharacter){renderApprovedCharacter(restoredCharacter);const gen=root.querySelector('[data-environment-generate]');if(gen)gen.disabled=false;}
+        else{
+          approvedCharacter=null;previewedCharacter=null;
+          const approved=root.querySelector('[data-character-approved]');if(approved)approved.innerHTML='';
+          const gen=root.querySelector('[data-environment-generate]');if(gen)gen.disabled=true;
+          const status=root.querySelector('[data-environment-status]');if(status)status.textContent='Approve a character before generating environments.';
+        }
         renderSavedCharacterGallery();
         renderSavedEnvironments(Array.isArray(data.environments)?data.environments:[]);
         /* Projects saved before workflowVersion 2 used a six-stage timeline; shift stages after Characters by one to add the dedicated Environments stage. */
@@ -839,7 +857,10 @@
       workflowProjectActive=true;
       if(projectSaveTimer){clearTimeout(projectSaveTimer);projectSaveTimer=null;}
       projectId=crypto.randomUUID();projectSaveBusy=false;projectSaveQueued=false;projectLoading=false;
-      workflowCurrent=0;workflowApproved=[];discoveryConcept=null;discoveryReferences=[];brandAssets={};scenes=[];approvedCharacter=null;savedEnvironments=[];
+      workflowCurrent=0;workflowApproved=[];discoveryConcept=null;discoveryReferences=[];discoveryHistory.length=0;brandAssets={};brandFiles.logo=null;brandFiles.reference=null;scenes=[];selectedId=null;tab='settings';mode='director';
+      characterCandidates=[];selectedCharacterCandidate=-1;characterRoundBusy=false;characterDirectionApproved=false;approvedCharacter=null;previewedCharacter=null;savedCharacters=[];savedEnvironments=[];
+      visualBeatAnalysis=null;visualBeatAnalysisBusy=false;visualBeatApprovalBusy=false;selectedBeatByScene.clear();refinementBusy=false;
+      projectReviewed.story=false;projectReviewed.characters=false;projectReviewed.branding=false;projectReviewed.environment=false;projectReviewed.style=false;
       root.querySelectorAll('[data-accordion] input:not([type=file]),[data-accordion] textarea').forEach(el=>{if(el.type==='checkbox'||el.type==='radio')el.checked=false;else el.value='';});
       root.querySelectorAll('[data-accordion] select').forEach(el=>{el.selectedIndex=0;});
       root.querySelectorAll('[data-discovery-result],[data-discovery-actions]').forEach(el=>{el.hidden=true;});
@@ -848,6 +869,12 @@
       root.querySelectorAll('[data-brand-thumb] img').forEach(img=>{if(img.dataset.savedObjectUrl){URL.revokeObjectURL(img.dataset.savedObjectUrl);delete img.dataset.savedObjectUrl;}img.removeAttribute('src');img.hidden=true;});
       root.querySelectorAll('[data-brand-thumb]').forEach(el=>el.classList.remove('has-image'));
       root.querySelectorAll('[data-brand-remove]').forEach(el=>el.hidden=true);
+      const approvedPane=root.querySelector('[data-character-approved]');if(approvedPane)approvedPane.innerHTML='';
+      const candidatePane=root.querySelector('[data-character-candidates]');if(candidatePane)candidatePane.innerHTML='';
+      const characterCasting=root.querySelector('[data-character-casting]');if(characterCasting)characterCasting.hidden=true;
+      renderSavedCharacterGallery();renderCharacterCandidates();renderSavedEnvironments([]);
+      const visualStatus=root.querySelector('[data-visual-beat-status]');if(visualStatus)visualStatus.textContent='';
+      const environmentGenerate=root.querySelector('[data-environment-generate]');if(environmentGenerate)environmentGenerate.disabled=true;
       root.querySelectorAll('[data-accordion-state]').forEach(el=>{el.textContent='Not started';el.classList.remove('complete');});
       renderScenes();renderSettings();renderPreview();resetWorkflowTimeline();workflowProjectActive=true;renderWorkflow();
       root.querySelectorAll('[data-accordion]').forEach(panel=>{panel.hidden=panel.dataset.accordion!=='story';});
